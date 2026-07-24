@@ -131,6 +131,17 @@
   .caret.open { transform: rotate(90deg); color: var(--amber); }
   .entries-thread { margin-top: 14px; padding-top: 14px; border-top: 1px dashed rgba(237,239,243,0.15); display: flex; flex-direction: column; gap: 10px; }
   .entry-line { display: flex; gap: 10px; }
+  .entry-check {
+    width: 18px; height: 18px; border-radius: 50%;
+    border: 1.5px solid rgba(237,239,243,0.35);
+    background: transparent; cursor: pointer; flex-shrink: 0;
+    margin-top: 1px; display: flex; align-items: center; justify-content: center;
+    padding: 0; color: transparent; font-size: 11px; line-height: 1;
+    transition: all 0.15s ease;
+  }
+  .entry-check:hover { border-color: var(--signal); }
+  .entry-check.checked { background: var(--signal); border-color: var(--signal); color: var(--ink-deep); }
+  .entry-text.done { text-decoration: line-through; color: var(--text-dim); }
   .entry-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); margin-top: 7px; flex-shrink: 0; }
   .entry-body { flex: 1; }
   .entry-text { font-size: 14px; color: var(--text-light); line-height: 1.5; white-space: pre-wrap; }
@@ -489,6 +500,18 @@
       });
       persist(next);
     }
+    function toggleEntryDone(ideaId, entryIdx) {
+      const next = ideas.map(i => {
+        if (i.id !== ideaId) return i;
+        const entries = i.entries.map((en, idx) => {
+          if (idx !== entryIdx) return en;
+          const nowDone = !en.done;
+          return { ...en, done: nowDone, completedAt: nowDone ? Date.now() : null };
+        });
+        return { ...i, entries };
+      });
+      persist(next);
+    }
     function startEditEntry(ideaId, entryIdx, currentText) {
       setEditingKey(`${ideaId}:${entryIdx}`);
       setEditDraft(currentText);
@@ -683,7 +706,10 @@
                   e('div', { className: 'card-preview' }, isOpen ? idea.entries[0].text : latest.text),
                   e('div', { className: 'card-meta' },
                     idea.tags.map(t => e('span', { className: 'tag-pill', key: t }, t)),
-                    e('span', { className: 'meta-stamp' }, idea.entries.length>1 ? `+${idea.entries.length-1} 則追加 · ${fmtStamp(latest.ts)}` : fmtStamp(latest.ts))
+                    e('span', { className: 'meta-stamp' }, idea.entries.length>1 ? `+${idea.entries.length-1} 則追加 · ${fmtStamp(latest.ts)}` : fmtStamp(latest.ts)),
+                    idea.entries.some(en => en.done) && e('span', { className: 'meta-stamp' },
+                      `✓ ${idea.entries.filter(en => en.done).length}/${idea.entries.length} 完成`
+                    )
                   )
                 ),
                 e('span', { className: 'caret'+(isOpen?' open':'') }, '▸')
@@ -693,7 +719,11 @@
                   const key = `${idea.id}:${idx}`;
                   const isEditing = editingKey === key;
                   return e('div', { className: 'entry-line', key: idx },
-                    e('div', { className: 'entry-dot' }),
+                    e('button', {
+                      className: 'entry-check' + (entry.done ? ' checked' : ''),
+                      onClick: () => toggleEntryDone(idea.id, idx),
+                      title: entry.done ? '取消核可' : '標記為完成'
+                    }, entry.done ? '✓' : ''),
                     e('div', { className: 'entry-body' },
                       isEditing ? e(React.Fragment, null,
                         e('textarea', {
@@ -706,9 +736,10 @@
                           e('button', { className: 'delete-btn', style: { margin: 0 }, onClick: cancelEditEntry }, '取消')
                         )
                       ) : e(React.Fragment, null,
-                        e('div', { className: 'entry-text' }, entry.text),
+                        e('div', { className: 'entry-text' + (entry.done ? ' done' : '') }, entry.text),
                         e('div', { style: { display: 'flex', alignItems: 'center', gap: 10, marginTop: 2, flexWrap: 'wrap' } },
                           e('div', { className: 'entry-ts' }, fmtStamp(entry.ts) + (entry.editedAt ? '（已編輯）' : '')),
+                          entry.done && entry.completedAt && e('div', { className: 'entry-ts', style: { color: 'var(--signal)' } }, `✓ 完成於 ${fmtStamp(entry.completedAt)}`),
                           e('button', {
                             className: 'delete-btn', style: { margin: 0, fontSize: 10.5 },
                             onClick: () => startEditEntry(idea.id, idx, entry.text)
