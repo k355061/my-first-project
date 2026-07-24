@@ -246,18 +246,56 @@
       return () => clearInterval(check);
     }, []);
 
-    const requestToken = useCallback(() => {
+    const TOKEN_CACHE_KEY = 'waypoint_gdrive_token_cache';
+
+    function cacheToken(accessToken, expiresInSec) {
+      try {
+        const expiresAt = Date.now() + (expiresInSec * 1000) - 60000; // 提前 60 秒視為過期，留緩衝
+        localStorage.setItem(TOKEN_CACHE_KEY, JSON.stringify({ accessToken, expiresAt }));
+      } catch (err) { /* 忽略無法寫入 localStorage 的情況 */ }
+    }
+
+    function readCachedToken() {
+      try {
+        const raw = localStorage.getItem(TOKEN_CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.accessToken && parsed.expiresAt > Date.now()) return parsed.accessToken;
+        return null;
+      } catch (err) { return null; }
+    }
+
+    function clearCachedToken() {
+      try { localStorage.removeItem(TOKEN_CACHE_KEY); } catch (err) {}
+    }
+
+    const requestToken = useCallback((silent) => {
       if (!gsiReady || !configOk) return;
       setAuthError(null);
       const client = window.google.accounts.oauth2.initTokenClient({
         client_id: window.GOOGLE_CLIENT_ID,
         scope: SCOPE,
         callback: async (resp) => {
-          if (resp.error) { setAuthError(resp.error); return; }
+          if (resp.error) {
+            if (!silent) setAuthError(resp.error);
+            return;
+          }
+          cacheToken(resp.access_token, resp.expires_in || 3500);
           setToken(resp.access_token);
         }
       });
-      client.requestAccessToken();
+      client.requestAccessToken(silent ? { prompt: '' } : {});
+    }, [gsiReady, configOk]);
+
+    // 頁面載入時：若有未過期的快取 token 就直接沿用；否則嘗試靜默取得一次（不一定成功）
+    useEffect(() => {
+      if (!gsiReady || !configOk || token) return;
+      const cached = readCachedToken();
+      if (cached) {
+        setToken(cached);
+      } else {
+        requestToken(true); // 靜默嘗試，失敗也不會跳出錯誤訊息，使用者仍會看到登入按鈕
+      }
     }, [gsiReady, configOk]);
 
     // once we have a token, locate or create the drive file then load its content
@@ -279,6 +317,7 @@
           console.error(err);
           setSyncState('error');
           setAuthError('讀取 Drive 資料時發生問題，可能是登入過期，請重新登入一次。');
+          clearCachedToken();
           setToken(null);
         }
       })();
@@ -302,6 +341,7 @@
       if (token && window.google && window.google.accounts) {
         window.google.accounts.oauth2.revoke(token, () => {});
       }
+      clearCachedToken();
       setToken(null);
       setFileId(null);
       setIdeas(null);
