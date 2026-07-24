@@ -319,6 +319,8 @@
     const [captureText, setCaptureText] = useState('');
     const [captureTags, setCaptureTags] = useState('');
     const [appendDrafts, setAppendDrafts] = useState({});
+    const [editingKey, setEditingKey] = useState(null); // `${ideaId}:${entryIdx}`
+    const [editDraft, setEditDraft] = useState('');
 
     // wait for GIS script
     useEffect(() => {
@@ -470,6 +472,26 @@
         return { ...i, entries: i.entries.filter((_, idx) => idx !== entryIdx) };
       });
       persist(next);
+    }
+    function startEditEntry(ideaId, entryIdx, currentText) {
+      setEditingKey(`${ideaId}:${entryIdx}`);
+      setEditDraft(currentText);
+    }
+    function cancelEditEntry() {
+      setEditingKey(null);
+      setEditDraft('');
+    }
+    function saveEditEntry(ideaId, entryIdx) {
+      const text = editDraft.trim();
+      if (!text) return;
+      const next = ideas.map(i => {
+        if (i.id !== ideaId) return i;
+        const entries = i.entries.map((en, idx) => idx !== entryIdx ? en : { ...en, text, editedAt: Date.now() });
+        return { ...i, entries };
+      });
+      persist(next);
+      setEditingKey(null);
+      setEditDraft('');
     }
     function jumpToCard(ideaId) {
       setView('list'); setExpandedId(ideaId);
@@ -651,19 +673,39 @@
                 e('span', { className: 'caret'+(isOpen?' open':'') }, '▸')
               ),
               isOpen && e('div', { className: 'entries-thread' },
-                idea.entries.map((entry, idx) => e('div', { className: 'entry-line', key: idx },
-                  e('div', { className: 'entry-dot' }),
-                  e('div', { className: 'entry-body' },
-                    e('div', { className: 'entry-text' }, entry.text),
-                    e('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 } },
-                      e('div', { className: 'entry-ts' }, fmtStamp(entry.ts)),
-                      idx > 0 && e('button', {
-                        className: 'delete-btn', style: { margin: 0, fontSize: 10.5 },
-                        onClick: () => handleDeleteEntry(idea.id, idx)
-                      }, '刪除這則追加')
+                idea.entries.map((entry, idx) => {
+                  const key = `${idea.id}:${idx}`;
+                  const isEditing = editingKey === key;
+                  return e('div', { className: 'entry-line', key: idx },
+                    e('div', { className: 'entry-dot' }),
+                    e('div', { className: 'entry-body' },
+                      isEditing ? e(React.Fragment, null,
+                        e('textarea', {
+                          className: 'append-input', style: { width: '100%' },
+                          value: editDraft, onChange: ev => setEditDraft(ev.target.value),
+                          onKeyDown: ev => { if (ev.key==='Enter' && !ev.shiftKey) { ev.preventDefault(); saveEditEntry(idea.id, idx); } }
+                        }),
+                        e('div', { style: { display: 'flex', gap: 8, marginTop: 6 } },
+                          e('button', { className: 'append-btn', onClick: () => saveEditEntry(idea.id, idx), disabled: !editDraft.trim() }, '儲存'),
+                          e('button', { className: 'delete-btn', style: { margin: 0 }, onClick: cancelEditEntry }, '取消')
+                        )
+                      ) : e(React.Fragment, null,
+                        e('div', { className: 'entry-text' }, entry.text),
+                        e('div', { style: { display: 'flex', alignItems: 'center', gap: 10, marginTop: 2, flexWrap: 'wrap' } },
+                          e('div', { className: 'entry-ts' }, fmtStamp(entry.ts) + (entry.editedAt ? '（已編輯）' : '')),
+                          e('button', {
+                            className: 'delete-btn', style: { margin: 0, fontSize: 10.5 },
+                            onClick: () => startEditEntry(idea.id, idx, entry.text)
+                          }, '編輯'),
+                          idx > 0 && e('button', {
+                            className: 'delete-btn', style: { margin: 0, fontSize: 10.5 },
+                            onClick: () => handleDeleteEntry(idea.id, idx)
+                          }, '刪除這則追加')
+                        )
+                      )
                     )
-                  )
-                )),
+                  );
+                }),
                 e('div', { className: 'append-row' },
                   e('textarea', { className: 'append-input', placeholder: '再補充一點……', value: appendDrafts[idea.id] || '',
                     onChange: ev => setAppendDrafts(d => ({ ...d, [idea.id]: ev.target.value })),
