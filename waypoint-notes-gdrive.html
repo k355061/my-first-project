@@ -78,9 +78,27 @@
   .capture-btn { background: var(--ink-deep); color: var(--amber); border: none; border-radius: 10px; padding: 12px 20px; font-size: 14px; font-weight: 700; cursor: pointer; font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
   .capture-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
-  .filter-row { display: flex; gap: 8px; padding: 14px 20px 0; flex-wrap: wrap; }
+  .filter-row { display: flex; gap: 8px; padding: 14px 20px 0; flex-wrap: wrap; align-items: center; }
   .filter-chip { background: transparent; border: 1px solid rgba(237,239,243,0.25); color: var(--text-dim); border-radius: 999px; padding: 5px 12px; font-size: 12px; font-family: 'JetBrains Mono', monospace; cursor: pointer; }
   .filter-chip.active { background: var(--signal); border-color: var(--signal); color: var(--ink-deep); font-weight: 700; }
+  .search-box {
+    background: rgba(237,239,243,0.06); border: 1px solid rgba(237,239,243,0.18);
+    border-radius: 999px; padding: 6px 14px; color: var(--text-light);
+    font-size: 12.5px; font-family: 'JetBrains Mono', monospace; outline: none;
+    min-width: 160px; flex: 1;
+  }
+  .search-box::placeholder { color: var(--text-dim); }
+  .sort-select {
+    background: rgba(237,239,243,0.06); border: 1px solid rgba(237,239,243,0.18);
+    border-radius: 999px; padding: 6px 12px; color: var(--text-light);
+    font-size: 12px; font-family: 'JetBrains Mono', monospace; outline: none; cursor: pointer;
+  }
+  .sort-select option { background: var(--ink-deep); color: var(--text-light); }
+  .export-btn {
+    background: transparent; border: 1px solid rgba(237,239,243,0.25); color: var(--text-dim);
+    border-radius: 999px; padding: 6px 14px; font-size: 12px; cursor: pointer; font-family: 'JetBrains Mono', monospace;
+  }
+  .export-btn:hover { border-color: var(--amber); color: var(--amber); }
 
   .content-area { padding: 18px 20px 60px; }
   .empty-state { text-align: center; padding: 60px 20px; color: var(--text-dim); }
@@ -133,6 +151,7 @@
 </script>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
 <script>
@@ -220,16 +239,82 @@
     ];
   }
 
+  function downloadBlob(filename, content, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function fmtDateISO(ts) {
+    return new Date(ts).toISOString();
+  }
+
+  function safeFileName(text, id) {
+    const base = (text || '').replace(/[\\/:*?"<>|#\[\]]/g, '').trim().slice(0, 40);
+    return (base || '未命名') + '_' + id.slice(-6) + '.md';
+  }
+
+  async function exportMarkdownZip(ideas) {
+    const zip = new JSZip();
+    ideas.forEach(idea => {
+      const created = idea.entries[0].ts;
+      const updated = idea.entries[idea.entries.length - 1].ts;
+      const frontmatter = [
+        '---',
+        `created: ${fmtDateISO(created)}`,
+        `updated: ${fmtDateISO(updated)}`,
+        `tags: [${idea.tags.map(t => `"${t}"`).join(', ')}]`,
+        '---',
+        ''
+      ].join('\n');
+      const body = idea.entries.map(entry =>
+        `## ${new Date(entry.ts).toLocaleString('zh-TW')}\n\n${entry.text}\n`
+      ).join('\n');
+      zip.file(safeFileName(idea.entries[0].text, idea.id), frontmatter + '\n' + body);
+    });
+    const blob = await zip.generateAsync({ type: 'blob' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'waypoint-notes-markdown.zip';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function csvEscape(val) {
+    const s = String(val == null ? '' : val);
+    if (/[",\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+
+  function exportCSV(ideas) {
+    const rows = [['標題', '標籤', '建立時間', '最後更新', '完整內容']];
+    ideas.forEach(idea => {
+      const created = idea.entries[0].ts;
+      const updated = idea.entries[idea.entries.length - 1].ts;
+      const title = idea.entries[0].text.slice(0, 30);
+      const fullContent = idea.entries.map(en => `[${new Date(en.ts).toLocaleString('zh-TW')}] ${en.text}`).join('\n\n');
+      rows.push([title, idea.tags.join(', '), fmtDateISO(created), fmtDateISO(updated), fullContent]);
+    });
+    const csv = '\uFEFF' + rows.map(r => r.map(csvEscape).join(',')).join('\n');
+    downloadBlob('waypoint-notes.csv', csv, 'text/csv;charset=utf-8');
+  }
+
   function App() {
     const [configOk] = useState(window.GOOGLE_CLIENT_ID && !window.GOOGLE_CLIENT_ID.startsWith('YOUR_CLIENT_ID'));
     const [gsiReady, setGsiReady] = useState(false);
     const [token, setToken] = useState(null);
+    const [tokenExpiresAt, setTokenExpiresAt] = useState(null);
     const [authError, setAuthError] = useState(null);
     const [fileId, setFileId] = useState(null);
     const [ideas, setIdeas] = useState(null);
     const [syncState, setSyncState] = useState('idle'); // idle | loading | saving | error
     const [view, setView] = useState('list');
     const [activeFilter, setActiveFilter] = useState(null);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [sortMode, setSortMode] = useState('updated_desc');
     const [expandedId, setExpandedId] = useState(null);
     const [captureText, setCaptureText] = useState('');
     const [captureTags, setCaptureTags] = useState('');
@@ -249,10 +334,11 @@
     const TOKEN_CACHE_KEY = 'waypoint_gdrive_token_cache';
 
     function cacheToken(accessToken, expiresInSec) {
+      const expiresAt = Date.now() + (expiresInSec * 1000) - 60000; // 提前 60 秒視為過期，留緩衝
       try {
-        const expiresAt = Date.now() + (expiresInSec * 1000) - 60000; // 提前 60 秒視為過期，留緩衝
         localStorage.setItem(TOKEN_CACHE_KEY, JSON.stringify({ accessToken, expiresAt }));
       } catch (err) { /* 忽略無法寫入 localStorage 的情況 */ }
+      return expiresAt;
     }
 
     function readCachedToken() {
@@ -260,7 +346,7 @@
         const raw = localStorage.getItem(TOKEN_CACHE_KEY);
         if (!raw) return null;
         const parsed = JSON.parse(raw);
-        if (parsed && parsed.accessToken && parsed.expiresAt > Date.now()) return parsed.accessToken;
+        if (parsed && parsed.accessToken && parsed.expiresAt > Date.now()) return parsed;
         return null;
       } catch (err) { return null; }
     }
@@ -280,7 +366,8 @@
             if (!silent) setAuthError(resp.error);
             return;
           }
-          cacheToken(resp.access_token, resp.expires_in || 3500);
+          const expiresAt = cacheToken(resp.access_token, resp.expires_in || 3500);
+          setTokenExpiresAt(expiresAt);
           setToken(resp.access_token);
         }
       });
@@ -292,11 +379,20 @@
       if (!gsiReady || !configOk || token) return;
       const cached = readCachedToken();
       if (cached) {
-        setToken(cached);
+        setToken(cached.accessToken);
+        setTokenExpiresAt(cached.expiresAt);
       } else {
         requestToken(true); // 靜默嘗試，失敗也不會跳出錯誤訊息，使用者仍會看到登入按鈕
       }
     }, [gsiReady, configOk]);
+
+    // token 快到期前，自動在背景靜默換一個新的，讓一整天使用時不會被登入畫面打斷
+    useEffect(() => {
+      if (!tokenExpiresAt) return;
+      const msUntilRefresh = tokenExpiresAt - Date.now() - 5 * 60 * 1000; // 提前 5 分鐘
+      const timer = setTimeout(() => requestToken(true), Math.max(msUntilRefresh, 5000));
+      return () => clearTimeout(timer);
+    }, [tokenExpiresAt, requestToken]);
 
     // once we have a token, locate or create the drive file then load its content
     useEffect(() => {
@@ -343,6 +439,7 @@
       }
       clearCachedToken();
       setToken(null);
+      setTokenExpiresAt(null);
       setFileId(null);
       setIdeas(null);
     }
@@ -366,6 +463,13 @@
     function handleDelete(ideaId) {
       persist(ideas.filter(i => i.id !== ideaId));
       if (expandedId === ideaId) setExpandedId(null);
+    }
+    function handleDeleteEntry(ideaId, entryIdx) {
+      const next = ideas.map(i => {
+        if (i.id !== ideaId) return i;
+        return { ...i, entries: i.entries.filter((_, idx) => idx !== entryIdx) };
+      });
+      persist(next);
     }
     function jumpToCard(ideaId) {
       setView('list'); setExpandedId(ideaId);
@@ -429,8 +533,19 @@
     }
 
     const allTags = Array.from(new Set(ideas.flatMap(i => i.tags)));
-    const filtered = activeFilter ? ideas.filter(i => i.tags.includes(activeFilter)) : ideas;
-    const sorted = [...filtered].sort((a,b) => b.entries[b.entries.length-1].ts - a.entries[a.entries.length-1].ts);
+    const q = searchQuery.trim().toLowerCase();
+    const searched = q ? ideas.filter(i =>
+      i.entries.some(en => en.text.toLowerCase().includes(q)) ||
+      i.tags.some(t => t.toLowerCase().includes(q))
+    ) : ideas;
+    const filtered = activeFilter ? searched.filter(i => i.tags.includes(activeFilter)) : searched;
+    const sortFns = {
+      updated_desc: (a,b) => b.entries[b.entries.length-1].ts - a.entries[a.entries.length-1].ts,
+      updated_asc: (a,b) => a.entries[a.entries.length-1].ts - b.entries[b.entries.length-1].ts,
+      created_desc: (a,b) => b.entries[0].ts - a.entries[0].ts,
+      created_asc: (a,b) => a.entries[0].ts - b.entries[0].ts
+    };
+    const sorted = [...filtered].sort(sortFns[sortMode] || sortFns.updated_desc);
 
     let tlContent = null;
     if (view === 'timeline') {
@@ -496,6 +611,20 @@
         )
       ),
 
+      view === 'list' && e('div', { className: 'filter-row' },
+        e('input', {
+          className: 'search-box', placeholder: '搜尋內容或標籤…',
+          value: searchQuery, onChange: ev => setSearchQuery(ev.target.value)
+        }),
+        e('select', {
+          className: 'sort-select', value: sortMode, onChange: ev => setSortMode(ev.target.value)
+        },
+          e('option', { value: 'updated_desc' }, '最近更新優先'),
+          e('option', { value: 'updated_asc' }, '最舊更新優先'),
+          e('option', { value: 'created_desc' }, '最新建立優先'),
+          e('option', { value: 'created_asc' }, '最舊建立優先')
+        )
+      ),
       allTags.length > 0 && view === 'list' && e('div', { className: 'filter-row' },
         e('button', { className: 'filter-chip'+(activeFilter===null?' active':''), onClick: () => setActiveFilter(null) }, '全部'),
         allTags.map(tag => e('button', { key: tag, className: 'filter-chip'+(activeFilter===tag?' active':''), onClick: () => setActiveFilter(activeFilter===tag?null:tag) }, tag))
@@ -524,7 +653,16 @@
               isOpen && e('div', { className: 'entries-thread' },
                 idea.entries.map((entry, idx) => e('div', { className: 'entry-line', key: idx },
                   e('div', { className: 'entry-dot' }),
-                  e('div', { className: 'entry-body' }, e('div', { className: 'entry-text' }, entry.text), e('div', { className: 'entry-ts' }, fmtStamp(entry.ts)))
+                  e('div', { className: 'entry-body' },
+                    e('div', { className: 'entry-text' }, entry.text),
+                    e('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 } },
+                      e('div', { className: 'entry-ts' }, fmtStamp(entry.ts)),
+                      idx > 0 && e('button', {
+                        className: 'delete-btn', style: { margin: 0, fontSize: 10.5 },
+                        onClick: () => handleDeleteEntry(idea.id, idx)
+                      }, '刪除這則追加')
+                    )
+                  )
                 )),
                 e('div', { className: 'append-row' },
                   e('textarea', { className: 'append-input', placeholder: '再補充一點……', value: appendDrafts[idea.id] || '',
@@ -540,6 +678,10 @@
       ),
 
       e('div', { className: 'status-line' }, fileId ? `Drive 檔案：${window.DRIVE_FILE_NAME}` : ''),
+      e('div', { className: 'reset-link' },
+        e('button', { className: 'export-btn', style: { marginRight: 10 }, onClick: () => exportMarkdownZip(ideas), disabled: ideas.length===0 }, '匯出 Markdown（給 Obsidian）'),
+        e('button', { className: 'export-btn', style: { marginRight: 10 }, onClick: () => exportCSV(ideas), disabled: ideas.length===0 }, '匯出 CSV（給 Notion）')
+      ),
       e('div', { className: 'reset-link' },
         e('button', { onClick: () => persist(buildSampleIdeas()) }, '灌入範例資料'),
         e('button', { onClick: () => { if (confirm('確定要清空所有手記嗎？此動作無法復原。')) persist([]); } }, '清空全部資料')
