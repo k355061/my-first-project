@@ -703,7 +703,7 @@
             return e('div', { className: 'idea-card', id: 'card-'+idea.id, key: idea.id, style: { borderLeft: `3px solid ${color}` } },
               e('div', { className: 'card-top-row', onClick: () => setExpandedId(isOpen?null:idea.id) },
                 e('div', null,
-                  e('div', { className: 'card-preview' }, isOpen ? idea.entries[0].text : latest.text),
+                  e('div', { className: 'card-preview' }, idea.entries[0].text),
                   e('div', { className: 'card-meta' },
                     idea.tags.map(t => e('span', { className: 'tag-pill', key: t }, t)),
                     e('span', { className: 'meta-stamp' }, idea.entries.length>1 ? `+${idea.entries.length-1} 則追加 · ${fmtStamp(latest.ts)}` : fmtStamp(latest.ts)),
