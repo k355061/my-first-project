@@ -1,0 +1,512 @@
+<div id="app-root"></div>
+<style>
+  :root {
+    --ink: #1B2333;
+    --ink-deep: #131A28;
+    --paper: #F0E6D2;
+    --amber: #E8A33D;
+    --signal: #4FA88F;
+    --text-on-paper: #2B2A28;
+    --text-dim: #8B93A6;
+    --text-light: #EDEFF3;
+    --danger: #C1584A;
+  }
+  * { box-sizing: border-box; }
+  #app-root {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--ink);
+    color: var(--text-light);
+    min-height: 100vh;
+    width: 100%;
+  }
+  .wp-header {
+    padding: 28px 20px 18px;
+    border-bottom: 1px dashed rgba(237,239,243,0.15);
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .wp-title { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
+  .wp-title .dot { color: var(--amber); }
+  .wp-sub { font-size: 13px; color: var(--text-dim); margin-top: 4px; font-family: 'JetBrains Mono', monospace; }
+  .header-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+  .view-toggle { display: flex; border: 1px solid rgba(237,239,243,0.2); border-radius: 999px; overflow: hidden; height: fit-content; }
+  .view-toggle button { background: transparent; border: none; color: var(--text-dim); font-family: 'JetBrains Mono', monospace; font-size: 12px; padding: 8px 16px; cursor: pointer; }
+  .view-toggle button.active { background: var(--amber); color: var(--ink-deep); font-weight: 700; }
+
+  .auth-pill {
+    display: flex; align-items: center; gap: 8px;
+    font-family: 'JetBrains Mono', monospace; font-size: 12px;
+    padding: 7px 12px; border-radius: 999px;
+    border: 1px solid rgba(237,239,243,0.2); color: var(--text-dim);
+  }
+  .auth-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--signal); }
+  .auth-dot.off { background: var(--danger); }
+  .signin-btn {
+    background: var(--amber); color: var(--ink-deep); border: none; border-radius: 999px;
+    padding: 8px 16px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: 'JetBrains Mono', monospace;
+  }
+  .signout-link { background: none; border: none; color: var(--text-dim); font-size: 11px; cursor: pointer; text-decoration: underline; font-family: 'JetBrains Mono', monospace; }
+
+  .gate-screen { padding: 60px 24px; text-align: center; max-width: 480px; margin: 0 auto; }
+  .gate-screen .big { font-size: 17px; margin-bottom: 10px; }
+  .gate-screen .small { font-size: 13px; color: var(--text-dim); margin-bottom: 22px; line-height: 1.6; }
+  .gate-warning {
+    margin-top: 20px; font-size: 11.5px; color: var(--text-dim);
+    background: rgba(232,163,61,0.08); border: 1px solid rgba(232,163,61,0.25);
+    border-radius: 10px; padding: 12px 14px; text-align: left; line-height: 1.6;
+  }
+  .config-warning {
+    margin: 20px; background: rgba(193,88,74,0.12); border: 1px solid rgba(193,88,74,0.4);
+    border-radius: 10px; padding: 14px 16px; font-size: 13px; line-height: 1.6; color: var(--text-light);
+  }
+  .config-warning code { background: rgba(0,0,0,0.3); padding: 1px 6px; border-radius: 4px; font-family: 'JetBrains Mono', monospace; }
+
+  .capture-zone { margin: 20px 20px 8px; background: var(--paper); border-radius: 14px; padding: 16px; position: relative; box-shadow: 0 8px 24px rgba(0,0,0,0.25); }
+  .capture-zone::before, .capture-zone::after { content: ""; position: absolute; width: 18px; height: 18px; background: var(--ink); border-radius: 50%; top: 50%; transform: translateY(-50%); }
+  .capture-zone::before { left: -9px; } .capture-zone::after { right: -9px; }
+  .capture-row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+  .capture-input-wrap { flex: 1; min-width: 200px; }
+  .capture-input-wrap label, .tag-input-wrap label { display: block; font-size: 11px; font-family: 'JetBrains Mono', monospace; color: rgba(43,42,40,0.55); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.05em; }
+  textarea.capture-input { width: 100%; border: none; background: transparent; color: var(--text-on-paper); font-size: 16px; font-family: inherit; resize: none; outline: none; line-height: 1.5; min-height: 44px; }
+  textarea.capture-input::placeholder { color: rgba(43,42,40,0.4); }
+  .tag-input-wrap { width: 160px; }
+  input.tag-input { width: 100%; border: none; border-bottom: 1px solid rgba(43,42,40,0.25); background: transparent; color: var(--text-on-paper); font-size: 13px; font-family: 'JetBrains Mono', monospace; padding: 4px 0; outline: none; }
+  .capture-btn { background: var(--ink-deep); color: var(--amber); border: none; border-radius: 10px; padding: 12px 20px; font-size: 14px; font-weight: 700; cursor: pointer; font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
+  .capture-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .filter-row { display: flex; gap: 8px; padding: 14px 20px 0; flex-wrap: wrap; }
+  .filter-chip { background: transparent; border: 1px solid rgba(237,239,243,0.25); color: var(--text-dim); border-radius: 999px; padding: 5px 12px; font-size: 12px; font-family: 'JetBrains Mono', monospace; cursor: pointer; }
+  .filter-chip.active { background: var(--signal); border-color: var(--signal); color: var(--ink-deep); font-weight: 700; }
+
+  .content-area { padding: 18px 20px 60px; }
+  .empty-state { text-align: center; padding: 60px 20px; color: var(--text-dim); }
+  .empty-state .big { font-size: 15px; margin-bottom: 6px; color: var(--text-light); }
+  .empty-state .small { font-size: 13px; }
+  .card-list { display: flex; flex-direction: column; gap: 12px; }
+  .idea-card { background: rgba(240,230,210,0.04); border: 1px solid rgba(237,239,243,0.12); border-radius: 12px; padding: 14px 16px; }
+  .card-top-row { display: flex; justify-content: space-between; gap: 10px; cursor: pointer; }
+  .card-preview { font-size: 15px; line-height: 1.5; color: var(--text-light); white-space: pre-wrap; flex: 1; }
+  .card-meta { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+  .tag-pill { font-size: 11px; font-family: 'JetBrains Mono', monospace; padding: 2px 9px; border-radius: 999px; background: rgba(79,168,143,0.18); color: var(--signal); }
+  .meta-stamp { font-size: 11px; color: var(--text-dim); font-family: 'JetBrains Mono', monospace; }
+  .caret { font-size: 12px; color: var(--text-dim); padding-top: 3px; transition: transform 0.15s ease; }
+  .caret.open { transform: rotate(90deg); color: var(--amber); }
+  .entries-thread { margin-top: 14px; padding-top: 14px; border-top: 1px dashed rgba(237,239,243,0.15); display: flex; flex-direction: column; gap: 10px; }
+  .entry-line { display: flex; gap: 10px; }
+  .entry-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); margin-top: 7px; flex-shrink: 0; }
+  .entry-body { flex: 1; }
+  .entry-text { font-size: 14px; color: var(--text-light); line-height: 1.5; white-space: pre-wrap; }
+  .entry-ts { font-size: 10.5px; color: var(--text-dim); font-family: 'JetBrains Mono', monospace; margin-top: 2px; }
+  .append-row { display: flex; gap: 8px; margin-top: 12px; }
+  .append-input { flex: 1; background: rgba(0,0,0,0.2); border: 1px solid rgba(237,239,243,0.15); border-radius: 8px; padding: 9px 12px; color: var(--text-light); font-size: 14px; font-family: inherit; outline: none; resize: none; min-height: 38px; }
+  .append-btn { background: transparent; border: 1px solid var(--amber); color: var(--amber); border-radius: 8px; padding: 0 14px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: 'JetBrains Mono', monospace; }
+  .append-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+  .delete-btn { background: none; border: none; color: var(--text-dim); font-size: 11px; cursor: pointer; margin-top: 10px; font-family: 'JetBrains Mono', monospace; text-decoration: underline; }
+  .delete-btn:hover { color: var(--danger); }
+
+  .timeline-wrap { overflow-x: auto; padding-bottom: 10px; }
+  .timeline-inner { min-width: 760px; position: relative; }
+  .axis-row { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--text-dim); font-family: 'JetBrains Mono', monospace; padding-left: 190px; margin-bottom: 10px; border-bottom: 1px solid rgba(237,239,243,0.15); padding-bottom: 6px; }
+  .tl-row { display: flex; align-items: center; height: 44px; border-bottom: 1px solid rgba(237,239,243,0.06); }
+  .tl-label { width: 190px; flex-shrink: 0; font-size: 12.5px; color: var(--text-light); padding-right: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .tl-label:hover { color: var(--amber); }
+  .tl-track { position: relative; flex: 1; height: 100%; }
+  .tl-bar { position: absolute; height: 6px; top: 19px; border-radius: 3px; opacity: 0.85; }
+  .tl-dot { position: absolute; width: 10px; height: 10px; border-radius: 50%; top: 17px; border: 2px solid var(--ink); }
+  .tl-spark { position: absolute; width: 10px; height: 10px; border-radius: 50%; top: 17px; border: 2px solid var(--ink); }
+
+  .status-line { text-align: center; padding: 8px 20px; font-size: 11px; color: var(--text-dim); font-family: 'JetBrains Mono', monospace; }
+  .loading-msg { text-align: center; padding: 60px 20px; color: var(--text-dim); font-family: 'JetBrains Mono', monospace; font-size: 13px; }
+  .reset-link { text-align: center; padding: 10px 20px 30px; }
+  .reset-link button { background: none; border: none; color: rgba(237,239,243,0.3); font-size: 11px; cursor: pointer; text-decoration: underline; font-family: 'JetBrains Mono', monospace; margin: 0 8px; }
+  @media (max-width: 520px) { .wp-title { font-size: 21px; } .tag-input-wrap { width: 110px; } }
+</style>
+
+<!-- ⚠️ 使用前必看：把下面這行換成你自己在 Google Cloud Console 申請的 OAuth Client ID -->
+<script>
+  window.GOOGLE_CLIENT_ID = "853712424530-8me6rvsdathald9ln726gc66crj0kd4q.apps.googleusercontent.com";
+  window.DRIVE_FILE_NAME = "waypoint-ideas.json";
+</script>
+
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script>
+(function(){
+  const e = React.createElement;
+  const { useState, useEffect, useCallback } = React;
+  const DRIVE_UPLOAD_URL = 'https://www.googleapis.com/upload/drive/v3/files';
+  const DRIVE_FILES_URL = 'https://www.googleapis.com/drive/v3/files';
+  const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+
+  function uid() { return 'idea_' + Date.now() + '_' + Math.random().toString(36).slice(2,8); }
+
+  function fmtStamp(ts) {
+    const d = new Date(ts);
+    const now = new Date();
+    const sameDay = d.toDateString() === now.toDateString();
+    const opts = sameDay ? {hour:'2-digit', minute:'2-digit'} : {month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'};
+    return d.toLocaleString('zh-TW', opts);
+  }
+  function parseTags(str) {
+    return str.split(/[,，、\s]+/).map(t => t.trim()).filter(Boolean).slice(0, 6);
+  }
+  const TAG_COLORS = ['#4FA88F', '#E8A33D', '#8E9BFF', '#E86A6A', '#5FC9D6', '#C9A5E8'];
+  function tagColor(tag, allTags) {
+    const idx = allTags.indexOf(tag);
+    return TAG_COLORS[idx % TAG_COLORS.length] || '#4FA88F';
+  }
+
+  // ---- Google Drive helper functions ----
+  async function findExistingFile(token) {
+    const q = encodeURIComponent(`name='${window.DRIVE_FILE_NAME}' and trashed=false`);
+    const res = await fetch(`${DRIVE_FILES_URL}?q=${q}&spaces=drive&fields=files(id,name)`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!res.ok) throw new Error('drive list failed: ' + res.status);
+    const data = await res.json();
+    return (data.files && data.files[0]) ? data.files[0].id : null;
+  }
+
+  async function createFile(token, content) {
+    const boundary = 'wpboundary';
+    const metadata = { name: window.DRIVE_FILE_NAME, mimeType: 'application/json' };
+    const body =
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n` +
+      `--${boundary}\r\nContent-Type: application/json\r\n\r\n${content}\r\n` +
+      `--${boundary}--`;
+    const res = await fetch(`${DRIVE_UPLOAD_URL}?uploadType=multipart&fields=id`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': `multipart/related; boundary=${boundary}` },
+      body
+    });
+    if (!res.ok) throw new Error('drive create failed: ' + res.status);
+    const data = await res.json();
+    return data.id;
+  }
+
+  async function readFile(token, fileId) {
+    const res = await fetch(`${DRIVE_FILES_URL}/${fileId}?alt=media`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!res.ok) throw new Error('drive read failed: ' + res.status);
+    return await res.text();
+  }
+
+  async function writeFile(token, fileId, content) {
+    const res = await fetch(`${DRIVE_UPLOAD_URL}/${fileId}?uploadType=media`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: content
+    });
+    if (!res.ok) throw new Error('drive write failed: ' + res.status);
+  }
+
+  function buildSampleIdeas() {
+    const day = 24 * 60 * 60 * 1000;
+    const now = Date.now();
+    const mk = (daysAgo, texts, tags) => {
+      const start = now - daysAgo * day;
+      return { id: uid(), tags: tags || [], entries: texts.map((t, idx) => ({ text: t, ts: start + idx * (day * 0.6) })) };
+    };
+    return [
+      mk(9, ['小孩問「為什麼天空是藍色的」，晚上該查一下怎麼講小孩才聽得懂'], ['教養']),
+      mk(6, ['小孩不想寫作業，用「先做五分鐘就好」的方式居然有用', '後來發現這招對自己拖延症也有效'], ['教養','工作']),
+      mk(2, ['小孩問「機器人會不會有感覺」', '晚上跟太太聊到一半，她說可以做成床邊故事的主題'], ['教養','學習'])
+    ];
+  }
+
+  function App() {
+    const [configOk] = useState(window.GOOGLE_CLIENT_ID && !window.GOOGLE_CLIENT_ID.startsWith('YOUR_CLIENT_ID'));
+    const [gsiReady, setGsiReady] = useState(false);
+    const [token, setToken] = useState(null);
+    const [authError, setAuthError] = useState(null);
+    const [fileId, setFileId] = useState(null);
+    const [ideas, setIdeas] = useState(null);
+    const [syncState, setSyncState] = useState('idle'); // idle | loading | saving | error
+    const [view, setView] = useState('list');
+    const [activeFilter, setActiveFilter] = useState(null);
+    const [expandedId, setExpandedId] = useState(null);
+    const [captureText, setCaptureText] = useState('');
+    const [captureTags, setCaptureTags] = useState('');
+    const [appendDrafts, setAppendDrafts] = useState({});
+
+    // wait for GIS script
+    useEffect(() => {
+      const check = setInterval(() => {
+        if (window.google && window.google.accounts) {
+          setGsiReady(true);
+          clearInterval(check);
+        }
+      }, 150);
+      return () => clearInterval(check);
+    }, []);
+
+    const requestToken = useCallback(() => {
+      if (!gsiReady || !configOk) return;
+      setAuthError(null);
+      const client = window.google.accounts.oauth2.initTokenClient({
+        client_id: window.GOOGLE_CLIENT_ID,
+        scope: SCOPE,
+        callback: async (resp) => {
+          if (resp.error) { setAuthError(resp.error); return; }
+          setToken(resp.access_token);
+        }
+      });
+      client.requestAccessToken();
+    }, [gsiReady, configOk]);
+
+    // once we have a token, locate or create the drive file then load its content
+    useEffect(() => {
+      if (!token) return;
+      (async () => {
+        setSyncState('loading');
+        try {
+          let fid = await findExistingFile(token);
+          if (!fid) {
+            fid = await createFile(token, JSON.stringify([]));
+          }
+          setFileId(fid);
+          const raw = await readFile(token, fid);
+          const parsed = raw && raw.trim() ? JSON.parse(raw) : [];
+          setIdeas(parsed);
+          setSyncState('idle');
+        } catch (err) {
+          console.error(err);
+          setSyncState('error');
+          setAuthError('讀取 Drive 資料時發生問題，可能是登入過期，請重新登入一次。');
+          setToken(null);
+        }
+      })();
+    }, [token]);
+
+    async function persist(next) {
+      setIdeas(next);
+      if (!token || !fileId) return;
+      setSyncState('saving');
+      try {
+        await writeFile(token, fileId, JSON.stringify(next));
+        setSyncState('idle');
+      } catch (err) {
+        console.error(err);
+        setSyncState('error');
+        setAuthError('存檔失敗，可能是登入過期，請重新登入後再試一次。');
+      }
+    }
+
+    function signOut() {
+      if (token && window.google && window.google.accounts) {
+        window.google.accounts.oauth2.revoke(token, () => {});
+      }
+      setToken(null);
+      setFileId(null);
+      setIdeas(null);
+    }
+
+    function handleCapture() {
+      const text = captureText.trim();
+      if (!text) return;
+      const now = Date.now();
+      const newIdea = { id: uid(), tags: parseTags(captureTags), entries: [{ text, ts: now }] };
+      persist([newIdea, ...ideas]);
+      setCaptureText(''); setCaptureTags('');
+    }
+    function handleAppend(ideaId) {
+      const text = (appendDrafts[ideaId] || '').trim();
+      if (!text) return;
+      const now = Date.now();
+      const next = ideas.map(i => i.id !== ideaId ? i : { ...i, entries: [...i.entries, { text, ts: now }] });
+      persist(next);
+      setAppendDrafts(d => ({ ...d, [ideaId]: '' }));
+    }
+    function handleDelete(ideaId) {
+      persist(ideas.filter(i => i.id !== ideaId));
+      if (expandedId === ideaId) setExpandedId(null);
+    }
+    function jumpToCard(ideaId) {
+      setView('list'); setExpandedId(ideaId);
+      setTimeout(() => {
+        const el = document.getElementById('card-' + ideaId);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 50);
+    }
+
+    if (!configOk) {
+      return e('div', { className: 'config-warning' },
+        e('strong', null, '⚠️ 尚未設定 Google Client ID'),
+        e('div', { style: { marginTop: 8 } },
+          '請先到程式碼最上方，把 ', e('code', null, 'window.GOOGLE_CLIENT_ID'),
+          ' 換成你在 Google Cloud Console 申請的 OAuth Client ID，才能啟用 Google Drive 登入。'
+        )
+      );
+    }
+
+    const authHeader = e('div', { className: 'wp-header' },
+      e('div', null,
+        e('h1', { className: 'wp-title' }, '沿路手記', e('span', { className: 'dot' }, ' ·')),
+        e('div', { className: 'wp-sub' },
+          !token ? '尚未連接 Google Drive' :
+          syncState === 'saving' ? '同步到 Drive 中…' :
+          syncState === 'loading' ? '讀取 Drive 資料中…' :
+          `${(ideas||[]).length} 則捕捉 · 已與 Drive 同步`
+        )
+      ),
+      e('div', { className: 'header-right' },
+        token ? e('div', { className: 'auth-pill' },
+          e('span', { className: 'auth-dot' }), '已連接 Drive',
+          e('button', { className: 'signout-link', onClick: signOut, style: { marginLeft: 6 } }, '登出')
+        ) : e('button', { className: 'signin-btn', onClick: requestToken, disabled: !gsiReady },
+          gsiReady ? '使用 Google 帳號登入' : '載入登入元件中…'
+        ),
+        token && ideas !== null && e('div', { className: 'view-toggle' },
+          e('button', { className: view === 'list' ? 'active' : '', onClick: () => setView('list') }, '列表'),
+          e('button', { className: view === 'timeline' ? 'active' : '', onClick: () => setView('timeline') }, '時間軸')
+        )
+      )
+    );
+
+    if (!token) {
+      return e('div', null,
+        authHeader,
+        e('div', { className: 'gate-screen' },
+          e('div', { className: 'big' }, '連接你的 Google Drive'),
+          e('div', { className: 'small' }, '點下面的按鈕登入，之後你記下的每一則點子都會存進你自己 Drive 裡的一個檔案，換裝置只要登入同一個 Google 帳號就能看到。'),
+          e('button', { className: 'signin-btn', onClick: requestToken, disabled: !gsiReady }, gsiReady ? '使用 Google 帳號登入' : '載入登入元件中…'),
+          authError && e('div', { className: 'gate-warning', style: { borderColor: 'rgba(193,88,74,0.4)', color: '#E8A0A0' } }, authError),
+          e('div', { className: 'gate-warning' },
+            '因為這個工具還沒經過 Google 正式審核，登入時會先看到「Google 尚未驗證這個應用程式」的警告畫面。這是正常現象——點「進階」→「前往（不安全）」就能繼續。只有你自己（被加進測試使用者名單的帳號）能這樣通過。'
+          )
+        )
+      );
+    }
+
+    if (ideas === null) {
+      return e('div', null, authHeader, e('div', { className: 'loading-msg' }, '正在從 Drive 讀取你的手記本…'));
+    }
+
+    const allTags = Array.from(new Set(ideas.flatMap(i => i.tags)));
+    const filtered = activeFilter ? ideas.filter(i => i.tags.includes(activeFilter)) : ideas;
+    const sorted = [...filtered].sort((a,b) => b.entries[b.entries.length-1].ts - a.entries[a.entries.length-1].ts);
+
+    let tlContent = null;
+    if (view === 'timeline') {
+      if (ideas.length === 0) {
+        tlContent = e('div', { className: 'empty-state' }, e('div', { className: 'big' }, '時間軸上還沒有站點'));
+      } else {
+        const created = ideas.map(i => i.entries[0].ts);
+        const updated = ideas.map(i => i.entries[i.entries.length-1].ts);
+        const now = Date.now();
+        let minT = Math.min(...created), maxT = Math.max(now, ...updated);
+        const pad = (maxT - minT) * 0.05 || 86400000;
+        minT -= pad; maxT += pad;
+        const span = maxT - minT;
+        const dayCount = Math.min(8, Math.max(3, Math.round(span / 86400000)));
+        const ticks = [];
+        for (let k = 0; k <= dayCount; k++) ticks.push(new Date(minT + span*k/dayCount).toLocaleDateString('zh-TW', {month:'numeric', day:'numeric'}));
+        const rows = [...ideas].sort((a,b) => a.entries[0].ts - b.entries[0].ts).map(idea => {
+          const startT = idea.entries[0].ts, endT = idea.entries[idea.entries.length-1].ts;
+          const leftPct = ((startT-minT)/span)*100;
+          const label = idea.entries[0].text.slice(0,14) + (idea.entries[0].text.length>14?'…':'');
+          const color = idea.tags[0] ? tagColor(idea.tags[0], allTags) : '#4FA88F';
+          let bar;
+          if (endT > startT) {
+            const widthPct = ((endT-startT)/span)*100;
+            bar = e(React.Fragment, null,
+              e('div', { className: 'tl-bar', style: { left: leftPct+'%', width: Math.max(widthPct,0.5)+'%', background: color } }),
+              e('div', { className: 'tl-dot', style: { left: leftPct+'%', background: color } }),
+              e('div', { className: 'tl-dot', style: { left: (leftPct+widthPct)+'%', background: color } })
+            );
+          } else {
+            bar = e('div', { className: 'tl-spark', style: { left: leftPct+'%', background: color } });
+          }
+          return e('div', { className: 'tl-row', key: idea.id },
+            e('div', { className: 'tl-label', onClick: () => jumpToCard(idea.id) }, label || '（空白）'),
+            e('div', { className: 'tl-track' }, bar)
+          );
+        });
+        tlContent = e('div', { className: 'timeline-wrap' }, e('div', { className: 'timeline-inner' },
+          e('div', { className: 'axis-row' }, ticks.map((t,idx) => e('span', {key:idx}, t))), rows
+        ));
+      }
+    }
+
+    return e('div', null,
+      authHeader,
+      authError && e('div', { className: 'config-warning' }, authError),
+
+      e('div', { className: 'capture-zone' },
+        e('div', { className: 'capture-row' },
+          e('div', { className: 'capture-input-wrap' },
+            e('label', null, '現在想到的'),
+            e('textarea', { className: 'capture-input', placeholder: '路上、教小孩、學習時的靈感……先記一句就好',
+              value: captureText, onChange: ev => setCaptureText(ev.target.value),
+              onKeyDown: ev => { if (ev.key==='Enter' && !ev.shiftKey) { ev.preventDefault(); handleCapture(); } } })
+          ),
+          e('div', { className: 'tag-input-wrap' },
+            e('label', null, '標籤（選填）'),
+            e('input', { className: 'tag-input', placeholder: '教養, 工作', value: captureTags,
+              onChange: ev => setCaptureTags(ev.target.value),
+              onKeyDown: ev => { if (ev.key==='Enter') { ev.preventDefault(); handleCapture(); } } })
+          ),
+          e('button', { className: 'capture-btn', onClick: handleCapture, disabled: !captureText.trim() }, '記下')
+        )
+      ),
+
+      allTags.length > 0 && view === 'list' && e('div', { className: 'filter-row' },
+        e('button', { className: 'filter-chip'+(activeFilter===null?' active':''), onClick: () => setActiveFilter(null) }, '全部'),
+        allTags.map(tag => e('button', { key: tag, className: 'filter-chip'+(activeFilter===tag?' active':''), onClick: () => setActiveFilter(activeFilter===tag?null:tag) }, tag))
+      ),
+
+      e('div', { className: 'content-area' },
+        view === 'timeline' ? tlContent : (
+          sorted.length === 0 ? e('div', { className: 'empty-state' },
+            e('div', { className: 'big' }, ideas.length===0 ? '還沒有任何點子' : '這個標籤下沒有東西'),
+            e('div', { className: 'small' }, '在上面寫下第一句，之後隨時可以回來補充')
+          ) : e('div', { className: 'card-list' }, sorted.map(idea => {
+            const isOpen = expandedId === idea.id;
+            const latest = idea.entries[idea.entries.length-1];
+            const color = idea.tags[0] ? tagColor(idea.tags[0], allTags) : '#4FA88F';
+            return e('div', { className: 'idea-card', id: 'card-'+idea.id, key: idea.id, style: { borderLeft: `3px solid ${color}` } },
+              e('div', { className: 'card-top-row', onClick: () => setExpandedId(isOpen?null:idea.id) },
+                e('div', null,
+                  e('div', { className: 'card-preview' }, isOpen ? idea.entries[0].text : latest.text),
+                  e('div', { className: 'card-meta' },
+                    idea.tags.map(t => e('span', { className: 'tag-pill', key: t }, t)),
+                    e('span', { className: 'meta-stamp' }, idea.entries.length>1 ? `+${idea.entries.length-1} 則追加 · ${fmtStamp(latest.ts)}` : fmtStamp(latest.ts))
+                  )
+                ),
+                e('span', { className: 'caret'+(isOpen?' open':'') }, '▸')
+              ),
+              isOpen && e('div', { className: 'entries-thread' },
+                idea.entries.map((entry, idx) => e('div', { className: 'entry-line', key: idx },
+                  e('div', { className: 'entry-dot' }),
+                  e('div', { className: 'entry-body' }, e('div', { className: 'entry-text' }, entry.text), e('div', { className: 'entry-ts' }, fmtStamp(entry.ts)))
+                )),
+                e('div', { className: 'append-row' },
+                  e('textarea', { className: 'append-input', placeholder: '再補充一點……', value: appendDrafts[idea.id] || '',
+                    onChange: ev => setAppendDrafts(d => ({ ...d, [idea.id]: ev.target.value })),
+                    onKeyDown: ev => { if (ev.key==='Enter' && !ev.shiftKey) { ev.preventDefault(); handleAppend(idea.id); } } }),
+                  e('button', { className: 'append-btn', onClick: () => handleAppend(idea.id), disabled: !(appendDrafts[idea.id]||'').trim() }, '追加')
+                ),
+                e('button', { className: 'delete-btn', onClick: () => handleDelete(idea.id) }, '刪除這則')
+              )
+            );
+          }))
+        )
+      ),
+
+      e('div', { className: 'status-line' }, fileId ? `Drive 檔案：${window.DRIVE_FILE_NAME}` : ''),
+      e('div', { className: 'reset-link' },
+        e('button', { onClick: () => persist(buildSampleIdeas()) }, '灌入範例資料'),
+        e('button', { onClick: () => { if (confirm('確定要清空所有手記嗎？此動作無法復原。')) persist([]); } }, '清空全部資料')
+      )
+    );
+  }
+
+  ReactDOM.createRoot(document.getElementById('app-root')).render(e(App));
+})();
+</script>
